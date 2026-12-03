@@ -50,11 +50,18 @@ PUSH_TEXT = {
     "help": "낙상 후 도움을 요청했어요. 확인해 주세요.",
     "redetected": "확인 중인 사고에서 다시 넘어짐이 감지됐어요. 확인해 주세요.",
     "checking_reminder": "아직 확인 중인 낙상 사고가 있어요. 확인을 마치면 종료해 주세요.",
-    "reported": "낙상 사고가 119에 신고됐어요.",
-    "auto_reported": "아무도 확인하지 않아 낙상 사고가 자동으로 119에 신고됐어요.",
+    "reported": "낙상 사고가 모의 119에 신고됐어요.",
+    "auto_reported": "아무도 확인하지 않아 낙상 사고가 모의 119에 자동으로 신고됐어요.",
     "device_problem": "감지 기기가 멈췄어요. 기기를 확인해 주세요.",
     "device_back": "감지 기기가 다시 연결됐어요.",
     "device_low_battery": "감지 기기의 배터리가 얼마 남지 않았어요. 충전기를 꽂아 주세요.",
+    # 낙상 뒤 확인 (followups.py). 잠금 화면에 보이므로 증상 내용은 쓰지 않음
+    "followup_due": "낙상 뒤 확인 시간이에요. 몇 가지만 답해 주세요.",
+    "followup_reminder": "낙상 뒤 확인에 아직 답하지 않았어요.",
+    "followup_missed": "낙상 뒤 확인에 답이 없어요. 연락해 보세요.",
+    "followup_now": "낙상 뒤 확인에서 바로 확인이 필요한 답이 있어요.",
+    "followup_today": "낙상 뒤 확인에서 진료를 권하는 답이 있어요.",
+    "followup_symptom": "낙상 뒤 '증상이 생겼어요'를 눌렀어요. 바로 확인해 주세요.",
 }
 CHANNEL_ID = "fall_alert"                  # 앱(mobile/)의 긴급 알림 채널과 같은 이름
 MAX_ATTEMPTS = 3

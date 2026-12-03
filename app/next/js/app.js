@@ -10,7 +10,9 @@
   R.register('/prevent', () => ({
     html: '<div id="prevent-host"></div>',
     mount: el => { if (window.FD_PREVENT) window.FD_PREVENT.render(el.querySelector('#prevent-host')); }
-  }), { tab: 'prevent' });
+  }), { tab: 'prevent', live: true });
+  /* 운동 영상 전체 (예방 탭의 '모두 보기') */
+  R.register('/prevent/videos', () => (window.FD_PREVENT ? window.FD_PREVENT.videosPage() : ''), { tab: 'prevent', parent: '/prevent' });
 
   /* 로그인 · 온보딩 진행 상태에 따라 보낼 곳 결정 */
   R.setGuard(p => {
@@ -77,6 +79,10 @@
     });
     R.start();
     Emergency.render(true);
+    if (FD.Records) {
+      FD.Records.askCallOnce();
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') FD.Records.askCallOnce(); });
+    }
     if (FD.Push) FD.Push.start();   // 가족 휴대폰 푸시 (Android 앱 안에서만)
   }
   boot();

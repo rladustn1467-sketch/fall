@@ -29,7 +29,7 @@
       s = `${esc(name)} · ${esc(inc.location)} · <span data-min="${inc.detectedAt}">--</span>`;
     } else {
       t = `${esc(name)} · ${esc(inc.location)} ${inc.status === 'help' ? '도움 요청' : '낙상 알림'}`;
-      s = `자동 신고까지 <b data-cd="${inc.autoReportAt}">--:--</b>`;
+      s = `모의 119 자동 신고까지 <b data-cd="${inc.autoReportAt}">--:--</b>`;
     }
     void role;
     return `<button class="incident-banner${cls}" data-action="incident.open" data-id="${inc.id}" aria-label="진행 중인 낙상 사고 열기">
@@ -56,10 +56,11 @@
       fix = `<div class="det-dev__fix"><span>${UI.ago(t - d.since)}부터 감지를 쉬고 있어요${LIVE ? ' · 기기에서 켤 수 있어요' : ''}</span>${canEdit && !LIVE ? `<button class="btn btn--soft btn--sm" data-action="dev.quick-on" data-id="${d.id}">감지 켜기</button>` : ''}</div>`;
     }
     return `<div class="det-dev${cls}">
-      <button class="det-dev__row" data-action="dev.open" data-id="${d.id}" aria-label="${esc(UI.deviceName(d))} ${UI.STATUS_LABEL[d.status]}">
+      <button class="det-dev__row" data-action="dev.open" data-id="${d.id}" aria-label="${esc(UI.deviceName(d))} ${UI.STATUS_LABEL[d.status]} · 상세보기">
         <span class="det-dev__ic">${ic(UI.DEVICE_ICON[d.type])}</span>
         <span class="det-dev__name">${esc(UI.deviceName(d))}</span>
         <span class="det-dev__state">${UI.STATUS_LABEL[d.status]}</span>
+        <span class="det-dev__more" aria-hidden="true">상세보기${ic('chevron-right')}</span>
       </button>${fix}</div>`;
   }
 
@@ -128,7 +129,7 @@
       return `<div class="phone-card${on_ ? ' is-on' : ''}"><span class="phone-card__ic">${ic('mobile-screen')}</span><span class="phone-card__main"><span class="phone-card__t" style="display:block">${on_ ? '<i class="live-dot"></i>' : ''}이 휴대폰${s.location ? ' · ' + esc(s.location) : ''}</span><span class="phone-card__s" style="display:block">${sub}</span></span>
         <button class="btn btn--sm${on_ ? '' : ' btn--primary'}"${on_ ? ' style="background:rgba(255,255,255,.2);color:#fff"' : ''} data-action="home.self">상태 보기</button></div>`;
     }
-    return `<div class="phone-card"><span class="phone-card__ic">${ic('mobile-screen')}</span><span class="phone-card__main"><span class="phone-card__t" style="display:block">이 휴대폰으로 감지하기</span><span class="phone-card__s" style="display:block">연결 코드 없이 이 휴대폰을 바로 연결해요</span></span>
+    return `<div class="phone-card"><span class="phone-card__ic">${ic('mobile-screen')}</span><span class="phone-card__main"><span class="phone-card__t" style="display:block">이 휴대폰으로 감지하기</span><span class="phone-card__s" style="display:block">짧은 확인 뒤 이 휴대폰으로 바로 감지해요</span></span>
       <button class="btn btn--primary btn--sm" data-action="home.self">연결하기</button></div>`;
   }
   on('home.self', () => FD.DeviceConnect.self.start());
@@ -139,7 +140,17 @@
         <button class="btn btn--primary btn--sm" data-action="home.enable">낙상 감지 켜기</button></div>`;
     }
     // 실제 모드: Android 앱 안에서만 '이 휴대폰으로 감지하기' (devices.js). 휴대폰이 알려 준 연결 상태 그대로 표시
-    if (LIVE) return selfCard();
+    if (LIVE) {
+      const own = selfCard();
+      if (own || UI.nativeDetector()) return own;
+      const p = FD.Demo && FD.Demo.myPhone(me);   // 시연으로 연결한 이 휴대폰
+      if (p) {
+        return `<div class="phone-card is-on"><span class="phone-card__ic">${ic('mobile-screen')}</span><span class="phone-card__main"><span class="phone-card__t" style="display:block"><i class="live-dot"></i>이 휴대폰 · ${esc(p.location)}</span><span class="phone-card__s" style="display:block">카메라로 낙상을 감지하고 있어요</span></span>
+          <button class="btn btn--sm" style="background:rgba(255,255,255,.2);color:#fff" data-action="dev.open" data-id="${p.id}">상태 보기</button></div>`;
+      }
+      return `<div class="phone-card"><span class="phone-card__ic">${ic('mobile-screen')}</span><span class="phone-card__main"><span class="phone-card__t" style="display:block">이 휴대폰으로 감지하기</span><span class="phone-card__s" style="display:block">짧은 확인 뒤 이 휴대폰으로 바로 감지해요</span></span>
+        <button class="btn btn--primary btn--sm" data-action="home.self">연결하기</button></div>`;
+    }
     if (me.phoneCamera) {
       return `<div class="phone-card is-on"><span class="phone-card__ic">${ic('mobile-screen')}</span><span class="phone-card__main"><span class="phone-card__t" style="display:block"><i class="live-dot"></i>내 폰 카메라로 감지 중</span><span class="phone-card__s" style="display:block">이 휴대전화 카메라를 사용하고 있어요</span></span>
         <button class="btn btn--sm" style="background:rgba(255,255,255,.2);color:#fff" data-action="phone.off">중지</button></div>`;
@@ -204,6 +215,22 @@
   }
   on('hist.open', el => R.go('/history/' + el.dataset.id));
 
+  /* 홈 위쪽 요약: 내 그룹의 모든 집 기기를 모아 '작동 / 전체' 원형 표시 */
+  function heroSummary(me, incs) {
+    if (!me.groupId) return '';
+    const sums = Sel.homes(me.groupId).map(h => Sel.homeSummary(h));
+    if (!sums.length) return '';
+    const working = sums.reduce((n, x) => n + x.working, 0);
+    const total = sums.reduce((n, x) => n + x.total, 0);
+    const pct = total ? Math.round(working / total * 100) : 0;
+    const title = incs.length ? '낙상 사고에 대응하고 있어요'
+      : sums.some(x => x.kind !== 'ok') ? '확인이 필요한 기기가 있어요' : '모두 잘 지켜보고 있어요';
+    return `<div class="home-hero__sum">
+      <div class="hero-ring" style="--p:${pct}" role="img" aria-label="기기 ${total}대 중 ${working}대 작동"><span class="hero-ring__track"></span><span class="hero-ring__txt">${working}/${total}<small>작동</small></span></div>
+      <div class="home-hero__msg"><p class="home-hero__t">${title}</p><p class="home-hero__s">집 ${sums.length}곳 · 기기 ${total}대</p></div>
+    </div>`;
+  }
+
   /* ------------------------------------------------------------
    * T-01 홈
    * ---------------------------------------------------------- */
@@ -214,9 +241,14 @@
     const hr = new Date(FD.Store.now()).getHours();
     const hello = hr < 6 ? '늦은 시간이에요' : hr < 12 ? '좋은 아침이에요' : hr < 18 ? '안녕하세요' : '편안한 저녁이에요';
     const unread = Sel.notifsFor(me).filter(n => n.read === false).length;
-    return `<header class="home-head"><button class="icon-btn home-head__bell" data-action="notif.open" aria-label="알림${unread ? ` (읽지 않은 알림 ${unread}개)` : ''}">${ic('bell')}${unread ? '<i class="home-head__dot" aria-hidden="true"></i>' : ''}</button><p class="home-head__hello">${hello}, ${esc(me.name)}님</p><h1 class="home-head__title">${esc(Sel.group(me.groupId) ? Sel.group(me.groupId).name : '낙상 감지')}</h1></header>
+    return `<header class="home-head"><div class="home-head__top"><span class="home-head__avatar" aria-hidden="true">${esc((me.name || '').slice(0, 1))}</span>
+        <div class="home-head__who"><p class="home-head__hello">${hello}, ${esc(me.name)}님</p><h1 class="home-head__title">${esc(Sel.group(me.groupId) ? Sel.group(me.groupId).name : '낙상 감지')}</h1></div>
+        <button class="icon-btn home-head__bell" data-action="notif.open" aria-label="알림${unread ? ` (읽지 않은 알림 ${unread}개)` : ''}">${ic('bell')}${unread ? '<i class="home-head__dot" aria-hidden="true"></i>' : ''}</button></div>
+        ${heroSummary(me, incs)}</header>
       <div class="home-body">
+        ${FD.Demo ? FD.Demo.watchingBanner(me) : ''}
         ${incs.map(i => incidentBanner(i, me)).join('')}
+        ${FD.Followup ? FD.Followup.homeCards(me) : ''}
         <section aria-labelledby="det-h"><div class="section__head"><h2 class="section__title" id="det-h">감지 현황</h2></div>${homesSection(me)}</section>
         ${phoneCard(me)}
         ${td.length ? `<section class="todo-card" aria-label="설정 미완료"><p class="todo-card__head">${ic('list-check')} 아직 입력하지 않은 정보가 있어요</p>
@@ -230,7 +262,8 @@
    * ---------------------------------------------------------- */
   const NOTIF_ICON = { family_alert: 'triangle-exclamation', help: 'hand', self_ok: 'user-check', checked: 'user-check',
     closed: 'circle-check', reported: 'truck-medical', auto_reported: 'truck-medical', redetected: 'person-falling',
-    checking_reminder: 'clock', checker_left: 'triangle-exclamation', device_problem: 'triangle-exclamation', device_back: 'circle-check', device_low_battery: 'battery-quarter', home_changed: 'house', member_joined: 'user-plus', member_removed: 'user-minus' };
+    checking_reminder: 'clock', checker_left: 'triangle-exclamation', followup_due: 'clipboard-check', followup_reminder: 'clipboard-check',
+    followup_missed: 'triangle-exclamation', followup_now: 'triangle-exclamation', followup_today: 'hospital', followup_symptom: 'triangle-exclamation', device_problem: 'triangle-exclamation', device_back: 'circle-check', device_low_battery: 'battery-quarter', home_changed: 'house', member_joined: 'user-plus', member_removed: 'user-minus' };
   on('notif.open', () => R.go('/notifications'));
   on('notif.item', el => {
     const inc = Sel.incident(el.dataset.inc);
@@ -277,10 +310,12 @@
         <span class="det-ic det-ic--${d.status === 'ok' ? 'ok' : d.status === 'off' ? 'warn' : 'stop'}" style="width:54px;height:54px;border-radius:16px;font-size:22px">${ic(UI.DEVICE_ICON[d.type])}</span>
         <div><p style="font-weight:800;font-size:19px">${esc(UI.deviceName(d))}</p><p class="row__sub">${esc(Sel.homeName(h, me))}</p></div>
         <span class="tag ${tagCls}" style="margin-left:auto">${UI.STATUS_LABEL[d.status]}</span></div>
-      ${LIVE ? liveDeviceInfo(d, t) : `
+      ${d.demo ? FD.Demo.deviceInfo(d) : LIVE ? liveDeviceInfo(d, t) : `
       ${d.status !== 'ok' ? `<p class="row__sub" style="margin-bottom:12px">${UI.ago(t - d.since)}부터 ${d.status === 'off' ? '감지를 쉬고 있어요' : '연결되지 않았어요'}</p>` : ''}
       ${d.status === 'disconnected' ? `<div class="notice notice--warn" style="margin-bottom:14px">${ic('wrench')}<div><b>이렇게 확인해 보세요</b><br>1. 기기 전원이 켜져 있는지 확인해 주세요.<br>2. 와이파이 연결 상태를 확인해 주세요.<br>3. 그래도 안 되면 공유기와 기기를 껐다 켜 주세요.</div></div>` : ''}`}
-      ${canEdit ? `<div class="stack">
+      ${FD.Demo ? `<div style="margin-bottom:12px">${FD.Demo.liveButton(d)}</div>` : ''}
+      ${canEdit && d.demo ? `<button class="btn btn--danger-ghost btn--block" data-action="demo.remove" data-id="${d.id}">${ic('trash')} 연결 해제</button>`
+        : canEdit ? `<div class="stack">
           ${d.status === 'disconnected' && !LIVE ? `<button class="btn btn--primary btn--lg btn--block" data-action="devs.reconnect" data-id="${d.id}">다시 연결</button>` : ''}
           ${LIVE ? `<div class="notice">${ic('circle-info')}<span>감지 켜기·끄기는 그 감지 기기에서 직접 할 수 있어요. 여기서는 상태만 볼 수 있어요.</span></div>` : `
           ${d.status === 'ok' ? `<button class="btn btn--ghost btn--block" data-action="devs.off" data-id="${d.id}">${ic('power-off')} 감지 끄기</button>` : ''}
@@ -382,6 +417,7 @@
       return head + `<div class="card" style="margin:0 18px 8px">${historyRow(x)}</div>`;
     }).join('');
     return `${UI.subHeader('낙상 이력')}
+      ${FD.Record ? FD.Record.historyEntry(me) : ''}
       <div class="filter-bar" role="group" aria-label="집 필터" style="padding-top:12px;padding-bottom:4px">
         <button class="chip${filt.home === 'all' ? ' is-on' : ''}" data-action="hist.fh" data-v="all">전체 집</button>
         ${homes.map(h => `<button class="chip${filt.home === h.id ? ' is-on' : ''}" data-action="hist.fh" data-v="${h.id}">${esc(Sel.homeName(h, me))}</button>`).join('')}</div>
@@ -396,6 +432,13 @@
   /* ------------------------------------------------------------
    * S-03 낙상 이력 상세
    * ---------------------------------------------------------- */
+  /* 사고 기록의 출혈 관련 약 한 줄: 본인 것, 그리고 미리 공유에 동의한 대상자 것만 (서버 medShare) */
+  function medRows(x) {
+    return Object.keys(x.medShare || {}).map(id => {
+      const p = Sel.person(id); const line = FD.Meds.shareLine(x, id);
+      return p && line ? `<div class="kv__row"><span class="kv__k">${esc(p.name)} 약</span><span class="kv__v">${esc(line)}</span></div>` : '';
+    }).join('');
+  }
   R.register('/history/:id', p => {
     const x = Sel.historyItem(p.id);
     if (!x) return `${UI.subHeader('낙상 이력')}<div class="empty" style="margin-top:60px">이력을 찾을 수 없어요</div>`;
@@ -409,9 +452,9 @@
     } else if (x.result === 'self') {
       const c = Sel.person(x.closedBy); ender = `${esc(c ? c.name : '본인')}님이 ${UI.hm24(x.closedAt)}에 괜찮다고 응답하고 종료`;
     } else if (x.result === 'reported') {
-      const c = Sel.person(x.reportedBy); ender = `${esc(c ? c.name : '가족')}님이 ${UI.hm24(x.reportedAt || x.closedAt)}에 119에 신고`;
+      const c = Sel.person(x.reportedBy); ender = `${esc(c ? c.name : '가족')}님이 ${UI.hm24(x.reportedAt || x.closedAt)}에 모의 119에 신고`;
     } else if (x.result === 'auto_reported') {
-      ender = `${UI.hm24(x.reportedAt || x.closedAt)}에 자동으로 119 신고`;
+      ender = `${UI.hm24(x.reportedAt || x.closedAt)}에 모의 119에 자동 신고`;
     }
     return `${UI.subHeader('낙상 이력')}
       <div class="page page--tight">
@@ -423,7 +466,11 @@
           <div class="kv__row"><span class="kv__k">응답 방식</span><span class="kv__v">${UI.RESPONSE_LABEL[x.response] || '-'}</span></div>
           <div class="kv__row"><span class="kv__k">결과</span><span class="kv__v"><span class="tag ${x.result === 'self' ? 'tag--ok' : x.result === 'family' ? 'tag--info' : 'tag--stop'}">${resultLabel(x)}</span></span></div>
           ${ender ? `<div class="kv__row"><span class="kv__k">처리</span><span class="kv__v">${ender}</span></div>` : ''}
+          ${medRows(x)}
         </div></div>
+        ${x.injury && FD.Emergency && FD.Emergency.injurySummary ? `<div style="margin-top:14px">${FD.Emergency.injurySummary(x, { light: true })}</div>` : ''}
+        ${FD.Followup ? FD.Followup.historySection(x) : ''}
+        ${FD.Records ? FD.Records.historySections(x) : ''}
         <section class="section"><div class="section__head"><h2 class="section__title">진행 기록</h2></div>
           <div class="card card--pad"><ul class="timeline" style="margin:0">${(x.log || []).map((l, i, a) => `<li class="${i === a.length - 1 ? 'is-end' : ''}"><time>${UI.clock(l.at)}</time><p>${esc(l.text)}</p></li>`).join('')}</ul></div></section>
       </div>`;
